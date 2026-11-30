@@ -6,7 +6,7 @@
 | | 代号 | 路线 | 文件 | 官方计分（单挑 / 四人） |
 |---|---|---|---|---|
 | **Challenger** | CRS · Candidate Rollout Search | 手写候选动作 + 引擎推演 + 手调评估，无学习成分 | 85 KB | 334.3（382.6 / 286.1） |
-| **Discovery** | NCS · Nowcast-Conditioned Search | Challenger 的搜索 + 推断对手「此刻」位置的小网络 + HOLD 规则 | 2.9 MB | **376.9（463.8 / 290.1）** |
+| **Discovery** | NCS · Nowcast-Conditioned Search | Challenger 的搜索 + 推断对手「此刻」位置的小网络 + HOLD 规则 | 0.6 MB | **376.9（463.8 / 290.1）** |
 | **Endeavour** | KS-PPO · Kickstarted PPO | 纯策略网络：模仿 Discovery 起步，再用 PPO 自己练 | 5.3 MB | 310.9（336.9 / 284.8） |
 | RLHF（参照） | | GPT-6.2 Astra 的官方参赛作品 | 1.7 MB | 368.2（450.2 / 286.1） |
 
@@ -24,6 +24,14 @@
 - **Endeavour 打 RLHF 反而最好（69.8%）**，但对其余选手明显弱于两个姐姐。神经网络学到的东西并不「线性」：它擅长对付 RLHF 这种稳守安全格的对手，碰上 Fable、Opus、DeepSeek 就明显吃亏（73–79%，两个姐姐都在 83% 以上）。
 - **RLHF 的长板在 Astra（88%），而 Discovery 是 82%、Challenger 只有 66%**。RLHF 本身由 Astra 的代码发展而来，对它的打法最熟。反过来，RLHF 对 Sol 只有 76%，三个 bot 都比它高。
 - **四人局**：三个 bot 都在 82–83%，和 RLHF 基本持平。Endeavour 的四人局目前由内嵌的 Challenger 来打，所以和 Challenger 几乎一样。四人局是三个 bot 共同的下一步。
+
+## 社区天梯
+
+Discovery 以同名参加了 [回旋镖 1v1 排位赛](https://arena.meowllm.top/rank/boomerang/)（玩家 bot 与 26 位官方 AI 同池，Bradley–Terry 计分）。天梯限制源码不超过 262,144 个字符，所以上榜的是压缩版 `bots/discovery.cpp`：
+
+- 推断网络（MLP 1968-256-128-4，约 54 万参数）第一层每行 16 级码本（4 位）、第二层每行 64 级（6 位）；先 k-means 定码本，再固定分配、只微调码本中心和偏置（Deep Compression 的权重共享做法）。推断误差与原版持平（未见过的对手：中位 402.9 mm，原版约 403 mm）。
+- 码本索引按位打包，每 20 位存成一个 U+10000 以上的 Unicode 字符，加载时解码回 float，前向计算不变。
+- 本地对 12 位最强官方 AI 各 60 局：压缩版 85.9%，原版 86.7%，在误差范围内。
 
 ## 三条路线
 
@@ -68,13 +76,14 @@
 
 ```
 bots/challenger.cpp   Challenger e5_1
-bots/discovery.cpp    Discovery v8a
+bots/discovery.cpp    Discovery v8a-q4（正式版，也是天梯上的版本）
+bots/discovery_v8a_float.cpp   Discovery v8a 原版（float32 权重，作对照）
 bots/endeavour.cpp    Endeavour v5
 models/*.json         三个 bot 的体素角色模型（boomerang-ai-arena-web 的角色格式）
 img/                  热力图、头像
 ```
 
-每步耗时都在 10 毫秒以内（单线程，Discovery 最慢约 2.2 毫秒）。Discovery 和 Endeavour 的文件里内嵌了 base64 网络权重，所以超过了社区投稿的 256 KB 单文件上限，没有走社区投稿。
+每步耗时都在 10 毫秒以内（单线程，Discovery 最慢约 2.2 毫秒）。Endeavour 和 Discovery 原版的文件里内嵌了 base64 float32 网络权重，体积在几 MB；正式版 Discovery 的权重经过量化压缩（见上），为 24.4 万字符、0.6 MB，仍然超过社区投稿的 256 KB 单文件上限，所以没有走社区投稿。
 
 ## 许可
 
